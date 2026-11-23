@@ -62,6 +62,11 @@ _ALL_RANK_COLS = sorted({col for pairs in GROUPS.values() for _, col in pairs})
 # The columns that identify one row
 _KEY_COLS = ["season", "week", "team"]
 
+# Table look
+TABLE_HEIGHT = 520  # pixels: the table body scrolls past this
+STRIPE_BG = "rgba(128, 128, 128, 0.14)"  # every other row
+SELECTED_BG = "rgba(255, 193, 7, 0.45)"  # the team picked in the sidebar
+
 
 def _chg_name(rank_col):
     """Name of the numeric change column for a rank column, e.g. "rank_chg"."""
@@ -155,21 +160,37 @@ def _change_text(rank_col):
     )
 
 
-def _make_style_cell(bye_teams):
+def _make_style_cell(bye_teams, selected_rows):
     """Build the styling function. It is created inside render() so it can
-    'remember' which teams are on bye this week (a closure)."""
+    'remember' this week's bye teams and the selected team's row (a closure).
 
-    def style_cell(_row_id, column_name, value):
+    selected_rows is a set of row ids as strings, e.g. {"5"}.
+    """
+
+    def style_cell(row_id, column_name, value):
+        style = {}  # we ADD to this, so one cell can get several styles
+
+        # Row background: the selected team wins over the zebra stripe
+        if row_id in selected_rows:
+            style["backgroundColor"] = SELECTED_BG
+            style["fontWeight"] = "bold"
+        elif int(row_id) % 2 == 1:  # odd rows get the gray stripe
+            style["backgroundColor"] = STRIPE_BG
+
         # Italic team name for a team on bye
         if column_name == "Team" and value in bye_teams:
-            return {"fontStyle": "italic"}
+            style["fontStyle"] = "italic"
+
         # Green for risers, red for fallers, only in the change columns
         if "Δ" in column_name and isinstance(value, str):
             if value.startswith("▲"):
-                return {"color": "#1a7f37", "fontWeight": "bold"}
-            if value.startswith("▼"):
-                return {"color": "#cf222e", "fontWeight": "bold"}
-        return {}
+                style["color"] = "#1a7f37"
+                style["fontWeight"] = "bold"
+            elif value.startswith("▼"):
+                style["color"] = "#cf222e"
+                style["fontWeight"] = "bold"
+
+        return style
 
     return style_cell
 
@@ -179,8 +200,12 @@ def _make_style_cell(bye_teams):
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def render(power_df, season_selector, week_selector, group_selector):
-    """Return the finished page."""
+def render(power_df, season_selector, week_selector, group_selector, team_abbr=None):
+    """Return the finished page.
+
+    team_abbr -- the team picked in the sidebar (e.g. "PHI") or None. Its row
+                 is highlighted.
+    """
     season = season_selector.value
     week = week_selector.value
 
@@ -195,9 +220,6 @@ def render(power_df, season_selector, week_selector, group_selector):
     if week_df.is_empty():
         return mo.md(f"_No graded teams for {season}, week {week}._")
 
-    # Each (label, rank column) becomes TWO table columns: the rank itself,
-    # and its change text. Column names must be unique, so the change column
-    # is named "<label> Δ".
     def pair_exprs(label, col):
         return [c(col).alias(label), _change_text(col).alias(f"{label} Δ")]
 
@@ -205,31 +227,43 @@ def render(power_df, season_selector, week_selector, group_selector):
     rest = [e for label, col in pairs[1:] for e in pair_exprs(label, col)]
 
     table_df = week_df.select(
-        c.team_name.alias("Team"),  # team first, on the left
+        c.team_name.alias("Team"),
         c.record.alias("Record"),
-        *head,  # then the headline rank and its change
-        *rest,  # then the other ranks
+        *head,
+        *rest,
     )
 
     # Team names to italicize: rows where the team did not play this week
     bye_teams = set(week_df.filter(~c.played)["team_name"].to_list())
+
+    # Row ids to highlight. table_df keeps week_df's order, so the row number
+    # of a team in week_df is the same as its row id in the table.
+    # enumerate() hands out (0, first team), (1, second team), ...
+    selected_rows = {
+        str(i) for i, team in enumerate(week_df["team"].to_list()) if team == team_abbr
+    }
+
+    note = (
+        f"Sorted by **{head_label}** rank. ▲ / ▼ = spots moved since last week. "
+        "_Italic team = on bye (last grades carried forward)._"
+    )
+    if team_abbr is None:
+        note += " _Pick a team in the sidebar to highlight its row._"
 
     return mo.vstack(
         [
             mo.md(f"### Power Rankings: {season}, Week {week}"),
             mo.hstack([season_selector, week_selector], justify="start", gap=2),
             group_selector,
-            mo.md(
-                f"Sorted by **{head_label}** rank. ▲ / ▼ = spots moved since last week. "
-                "_Italic team = on bye (last grades carried forward)._"
-            ),
+            mo.md(note),
             mo.ui.table(
                 table_df.to_dicts(),
                 pagination=False,
                 show_column_summaries=False,
                 show_data_types=False,
                 selection=None,
-                style_cell=_make_style_cell(bye_teams),
+                max_height=TABLE_HEIGHT,  # scroll inside the table, header stays put
+                style_cell=_make_style_cell(bye_teams, selected_rows),
             ),
         ]
     )

@@ -47,6 +47,7 @@ with app.setup:
     import rank_functions as rk_fn
     import nflr_matchups
     import nflr_power_rankings
+    import nflr_standings
 
     max_season = nfl.load_schedules().select(pl.col("season").max()).item()
     stats_max_season = (
@@ -204,7 +205,7 @@ def _():
                 [
                     mo.image(src=league_logo_src, width=50, alt=""),
                     mo.md(f"**NFL Reporter - {max_season}**"),
-                    mo.md("_v0.4_"),
+                    mo.md("_v0.5_"),
                 ],
                 justify="start",
                 align="center",
@@ -309,7 +310,7 @@ def _(schedules_display, team_map):
             "Schedules & Matchups",
             "My Team",
             "Power Rankings",
-            "Players",
+            "Standings",
         ],
         value="Schedules & Matchups",
     )
@@ -414,7 +415,6 @@ def _(graded_df):
     power_df = nflr_power_rankings.build_data(graded_df)
     power_season = nflr_power_rankings.make_season_selector(power_df)
     power_group = nflr_power_rankings.make_group_selector()
-
     return power_df, power_group, power_season
 
 
@@ -425,11 +425,53 @@ def _(power_df, power_season):
 
 
 @app.cell
-def _(power_df, power_group, power_season, power_week):
+def _(power_df, power_group, power_season, power_week, selected_team_abbr):
     power_content = nflr_power_rankings.render(
-            power_df, power_season, power_week, power_group
+            power_df, power_season, power_week, power_group, selected_team_abbr
         )
     return (power_content,)
+
+
+@app.cell
+def _(graded_df):
+    standings_df = nflr_standings.build_data(graded_df)
+    standings_season = nflr_standings.make_season_selector(standings_df)
+    standings_conference = nflr_standings.make_conference_selector()
+    standings_division = nflr_standings.make_division_selector()
+    return (
+        standings_conference,
+        standings_df,
+        standings_division,
+        standings_season,
+    )
+
+
+@app.cell
+def _(standings_df, standings_season):
+    standings_week = nflr_standings.make_week_selector(
+            standings_df, standings_season.value
+        )
+    return (standings_week,)
+
+
+@app.cell
+def _(
+    selected_team_abbr,
+    standings_conference,
+    standings_df,
+    standings_division,
+    standings_season,
+    standings_week,
+):
+    standings_content = nflr_standings.render(
+        standings_df,
+        standings_season,
+        standings_week,
+        standings_conference,
+        standings_division,
+        selected_team_abbr,
+    )
+    return (standings_content,)
 
 
 @app.cell
@@ -439,17 +481,16 @@ def _(
     page_nav,
     power_content,
     schedule_content,
+    standings_content,
 ):
     if page_nav.value == "Schedules & Matchups":
         out = mo.vstack([schedule_content, mo.md("---"), matchup_content])
     elif page_nav.value == "My Team":
         out = my_team_content
-    elif page_nav.value == "Power Rankings":
+    elif page_nav.value == "Standings":
+        out = standings_content
+    else:  # the only option left is "Power Rankings"
         out = power_content
-    elif page_nav.value == "Players":
-        out = mo.md("_Player stats coming soon_")
-    else:
-        out = mo.md("_Injury report coming soon_")
 
     out
     return

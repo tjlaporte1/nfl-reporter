@@ -25,6 +25,8 @@ import marimo as mo
 import plotly.graph_objects as go
 from polars import col as c
 
+import nflr_standings  # for the division table under the rank chart
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Radar chart settings
 # ─────────────────────────────────────────────────────────────────────────────
@@ -422,5 +424,6 @@ def render(
             _build_rank_line(season_df, team_abbr, compare_selector.value, week),
             mo.hstack([week_slider, view_selector], justify="start", align="end", gap=2),
             _build_radar(selected_row, axes, units),
+            nflr_standings.division_table(graded_df, season, week, team_abbr),
         ]
     )
