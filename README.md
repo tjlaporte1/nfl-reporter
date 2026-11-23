@@ -1,6 +1,6 @@
 # NFL Reporter
 
-**[Open the Web App](YOUR_WEB_APP_URL)**
+**[Open the Web App](https://molab.marimo.io/notebooks/nb_h4w5uTCM1jZHSfsmWWbwDZ/app)**
 
 NFL Reporter is an interactive NFL dashboard for exploring schedules, team performance, matchups, and weekly power rankings. It combines league data into a season-to-date grade for every team and makes the grades easy to inspect from the overall level down to individual offensive, defensive, and special-teams metrics.
 
