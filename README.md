@@ -6,11 +6,12 @@ NFL Reporter is an interactive NFL dashboard for exploring schedules, team perfo
 
 ## What the app provides
 
-- **Schedules & matchups:** Browse the selected season's schedule by week or team, view final scores and records, identify top-10 matchups, and compare two teams head to head.
+- **Schedules & matchups:** Browse the selected season's schedule by week or team, view final scores and records, identify top-10 matchups, and compare two teams head to head. Choose the week from the schedule page.
 - **My Team:** Select a team and season to see an overview or detailed rank radar, plus the team's overall rank trend over time. The comparison chart can be limited to the team, its division, or its conference.
 - **Power Rankings:** View all teams for a selected season and week. Rankings are available for overall performance, offense, defense, special teams, strength of schedule, and key subcategories. Each table shows movement since the prior week.
 - **At-a-glance matchup context:** Matchup views use the latest grades available before a game, with both sides' ranks presented at the main-grade and sub-grade level.
-- **Interactive filtering:** Navigate by team and week, and move through seasons and graded weeks with the app's controls.
+- **Team selection across the app:** Choose a team once to highlight it throughout the app and see its division, latest record, and overall rank in a team card. The card adapts to the page layout, including narrow/mobile screens.
+- **Interactive filtering:** Filter by team and week, and move through seasons and graded weeks with the app's controls.
 
 Teams on a bye retain their most recent grades. In matchup analysis, rankings are based on the latest graded week before the selected game, never future or same-week information.
 
@@ -125,6 +126,12 @@ The first week in a season has no prior rank for comparison.
 
 <details>
 <summary>Changelog</summary>
+
+### v0.6
+
+- Added a selected-team card with team identity, latest record, and overall rank; the card adapts for the sidebar and page layout.
+- Made the team selection global so it can highlight the chosen team across app pages.
+- Moved the week selector onto the Schedules & Matchups page and connected it to the matchup picker.
 
 ### v0.5
 

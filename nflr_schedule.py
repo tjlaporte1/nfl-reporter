@@ -1,13 +1,18 @@
 """Schedule page.
 
-Two functions are meant to be called from dashboard.py:
+Three functions are meant to be called from dashboard.py:
 
     build_data(schedules_lf, team_weekly_lf, season)
         Does the heavy work (joins, ranks, records, labels) and returns a
         collected Polars DataFrame. Call this ONCE.
 
-    render(schedule_df, season, week_num=None, team_abbr=None)
-        Applies the filters and returns the finished marimo page.
+    make_week_selector(schedule_df, default_week)
+        Creates this page's week dropdown. Call it in a cell of its own so the
+        dropdown keeps its state while other things change.
+
+    render(schedule_df, season, week_selector, team_abbr=None)
+        Applies the filters and returns the finished marimo page (the week
+        dropdown is drawn at the top of it).
         Cheap, so it can re-run every time a filter changes.
 
 Everything this file needs is passed in as an argument. A separate .py file
@@ -244,6 +249,21 @@ def build_data(schedules_lf, team_weekly_lf, season):
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def make_week_selector(schedule_df, default_week):
+    """Week dropdown for the Schedule & Matchups page.
+
+    The options map the text shown ("Week 3") to the value we get back (3),
+    and "All Weeks" maps to None. So selector.value is already what render()
+    and the matchups game picker want: an int, or None. No string-splitting.
+    """
+    weeks = sorted(schedule_df["week"].unique().to_list())
+    options = {"All Weeks": None}
+    options.update({f"Week {w}": w for w in weeks})
+
+    start = f"Week {default_week}" if default_week in weeks else "All Weeks"
+    return mo.ui.dropdown(options=options, value=start, label="Week")
+
+
 def _style_cell(_row_id, column_name, value):
     # column_name is the NEW name ("Matchup") because we rename before display
     if column_name == "Matchup" and value.startswith("★"):
@@ -251,12 +271,13 @@ def _style_cell(_row_id, column_name, value):
     return {}
 
 
-def render(schedule_df, season, week_num=None, team_abbr=None):
+def render(schedule_df, season, week_selector, team_abbr=None):
     """Filter the schedule and return the finished page.
 
-    week_num  -- an int like 3, or None for all weeks
-    team_abbr -- an abbreviation like "PHI", or None for all teams
+    week_selector -- the dropdown from make_week_selector() (value: int or None)
+    team_abbr     -- an abbreviation like "PHI", or None for all teams
     """
+    week_num = week_selector.value  # an int like 3, or None for all weeks
     filtered = schedule_df
 
     if week_num is not None:
@@ -275,6 +296,7 @@ def render(schedule_df, season, week_num=None, team_abbr=None):
     return mo.vstack(
         [
             mo.md(f"### {season} Season Schedule"),
+            mo.hstack([week_selector], justify="start"),
             mo.md(f"**{len(filtered)} games** · ★ {top_10_games} top-10 matchups"),
             mo.md("---"),
             mo.ui.table(

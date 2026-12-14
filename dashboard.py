@@ -42,12 +42,14 @@ with app.setup:
     import nflreadpy as nfl
     import polars as pl
     from polars import col as c
-    import nflr_my_team
-    import nflr_schedule
-    import rank_functions as rk_fn
+
     import nflr_matchups
+    import nflr_my_team
     import nflr_power_rankings
+    import nflr_schedule
     import nflr_standings
+    import nflr_team_card
+    import rank_functions as rk_fn
 
     max_season = nfl.load_schedules().select(pl.col("season").max()).item()
     stats_max_season = (
@@ -205,7 +207,7 @@ def _():
                 [
                     mo.image(src=league_logo_src, width=50, alt=""),
                     mo.md(f"**NFL Reporter - {max_season}**"),
-                    mo.md("_v0.5_"),
+                    mo.md("_v0.6_"),
                 ],
                 justify="start",
                 align="center",
@@ -221,59 +223,9 @@ def _():
 
 @app.cell
 def _(graded_df, selected_team_abbr):
-    def _text_color(hex_color):
-            """White text on dark backgrounds, near-black on light ones."""
-            r, g, b = (int(hex_color[i : i + 2], 16) for i in (1, 3, 5))
-            brightness = 0.299 * r + 0.587 * g + 0.114 * b  # how light the color looks
-            return "#111111" if brightness > 160 else "#ffffff"
-
-    if selected_team_abbr is None:
-        _banner = mo.md("")
-    else:
-        # Identity (always available): name, colors, logo, division
-        _team = (
-            teams_lf.filter(c.team_abbr == selected_team_abbr)
-            .select("team_name", "team_division", "team_color", "team_color2", "team_logo_espn")
-            .collect()
-            .row(0, named=True)
-        )
-
-        # Latest graded record and rank (may not exist yet early in the season)
-        _latest = graded_df.filter(
-            (c.season == max_season) & (c.team == selected_team_abbr)
-        ).sort("week")
-
-        _details = [_team["team_division"]]
-        if not _latest.is_empty():
-            _row = _latest.tail(1).row(0, named=True)
-            _details += [_row["record"], f"Overall rank #{_row['rank']} (Week {_row['week']})"]
-
-        _bg = _team["team_color"] or "#333333"
-        _accent = _team["team_color2"] or _bg
-        _fg = _text_color(_bg)
-        _logo = (
-            f'<img src="{_team["team_logo_espn"]}" alt="" '
-            'style="height:56px;width:56px;object-fit:contain;">'
-            if _team["team_logo_espn"]
-            else ""
-        )
-
-        _banner = mo.Html(
-            f"""
-            <div style="display:flex;align-items:center;gap:14px;
-                        background:{_bg};color:{_fg};
-                        border-bottom:6px solid {_accent};
-                        border-radius:10px;padding:12px 16px;">
-                {_logo}
-                <div>
-                    <div style="font-size:1.3em;font-weight:700;">{_team["team_name"]}</div>
-                    <div style="font-size:0.9em;opacity:0.9;">{" · ".join(_details)}</div>
-                </div>
-            </div>
-            """
-        )
-
-    _banner
+    # Full-size team banner at the top of the page. This is what a phone shows,
+    # because the sidebar is hidden there. The sidebar has its own compact card.
+    nflr_team_card.render(graded_df, teams_lf, max_season, selected_team_abbr)
     return
 
 
@@ -291,20 +243,8 @@ def _():
 
 @app.cell
 def _(schedules_display, team_map):
-    _weeks = sorted(schedules_display["week"].unique().to_list())
-    _week_options = ["All Weeks"] + [f"Week {w}" for w in _weeks]
-    _default_week = f"Week {max_week}"
-
-    _type_order = [
-        "Regular Season",
-        "Wild Card",
-        "Divisional",
-        "Conference Championship",
-        "Super Bowl",
-    ]
-    _types_in_data = schedules_display["game_type"].unique().to_list()
-    _game_types = [t for t in _type_order if t in _types_in_data]
-
+    # Widgets only. They are created here and DISPLAYED in other cells, so they
+    # keep their state when the team changes.
     page_nav = mo.ui.radio(
         options=[
             "Schedules & Matchups",
@@ -315,70 +255,72 @@ def _(schedules_display, team_map):
         value="Schedules & Matchups",
     )
 
-    week_dropdown = mo.ui.dropdown(
-        options=_week_options,
-        value=_default_week if _default_week in _week_options else "All Weeks",
-        label="Week",
-    )
-    # game_type_dropdown = mo.ui.dropdown(
-    #     options=["All"] + _game_types,
-    #     value="All",
-    #     label="Game type",
-    # )
     team_dropdown = mo.ui.dropdown(
         options=["All Teams"] + sorted(team_map.keys()),
         value="All Teams",
-        label="Team",
+        label="My Team",
     )
+
+    # The week filter now lives on the Schedules & Matchups page itself
+    schedule_week = nflr_schedule.make_week_selector(schedules_display, max_week)
+    return page_nav, schedule_week, team_dropdown
+
+
+@app.cell
+def _(team_dropdown, team_map):
+    selected_team_abbr = (
+        None if team_dropdown.value == "All Teams" else team_map[team_dropdown.value]
+    )  # "Philadelphia Eagles" -> "PHI"
+    return (selected_team_abbr,)
+
+
+@app.cell
+def _(graded_df, page_nav, selected_team_abbr, team_dropdown):
+    # The sidebar. It reads team_dropdown.value (through selected_team_abbr), so it
+    # must be a DIFFERENT cell from the one that created team_dropdown.
+    if selected_team_abbr is None:
+        _indicator = mo.md("_No team selected. Pick one to highlight it on every page._")
+    else:
+        _indicator = nflr_team_card.render(
+            graded_df, teams_lf, max_season, selected_team_abbr, compact=True
+        )
 
     mo.sidebar(
         [
             mo.md("## Navigation"),
             page_nav,
             mo.md("---"),
-            mo.md("### Filters"),
-            week_dropdown,
-            # game_type_dropdown,
+            mo.md("### My Team"),
             team_dropdown,
+            _indicator,
         ]
     )
-    return page_nav, team_dropdown, week_dropdown
+    return
 
 
 @app.cell
-def _(team_dropdown, team_map, week_dropdown):
-    selected_week_num = (
-        None
-        if week_dropdown.value == "All Weeks"
-        else int(week_dropdown.value.split(" ")[1])  # "Week 3" -> 3
-    )
-
-    # selected_game_type = (
-    #     None if game_type_dropdown.value == "All" else game_type_dropdown.value
-    # )
-
-    selected_team_abbr = (
-        None if team_dropdown.value == "All Teams" else team_map[team_dropdown.value]
-    )  # "Philadelphia Eagles" -> "PHI"
-    return selected_team_abbr, selected_week_num
-
-
-@app.cell
-def _(schedules_display, selected_team_abbr, selected_week_num):
+def _(schedule_week, schedules_display, selected_team_abbr):
     # Re-runs whenever a filter changes. Cheap: it only filters and draws.
     schedule_content = nflr_schedule.render(
-        schedules_display, max_season, selected_week_num, selected_team_abbr
+        schedules_display, max_season, schedule_week, selected_team_abbr
     )
     return (schedule_content,)
 
 
 @app.cell
-def _(schedules_display, selected_team_abbr, selected_week_num):
+def _():
+    # Its own cell, so the Overview/Detailed choice survives week/team changes
     matchup_view = nflr_my_team.make_view_selector()
+    return (matchup_view,)
+
+
+@app.cell
+def _(schedule_week, schedules_display, selected_team_abbr):
+    # Rebuilt (back to the first game) whenever the week or team changes
     matchup_game = nflr_matchups.make_game_selector(
-        schedules_display, selected_week_num, selected_team_abbr
+        schedules_display, schedule_week.value, selected_team_abbr
     )
-    return matchup_game, matchup_view
+    return (matchup_game,)
 
 
 @app.cell
