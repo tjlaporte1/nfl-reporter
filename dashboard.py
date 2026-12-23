@@ -38,6 +38,8 @@ app = marimo.App(width="medium", app_title="NFL Reporter")
 with app.setup:
     # Initialization code that runs before all other cells
 
+    from concurrent.futures import ThreadPoolExecutor
+
     import marimo as mo
     import nflreadpy as nfl
     import polars as pl
@@ -51,21 +53,28 @@ with app.setup:
     import nflr_team_card
     import rank_functions as rk_fn
 
-    max_season = nfl.load_schedules().select(pl.col("season").max()).item()
-    stats_max_season = (
-        nfl.load_team_stats(summary_level="reg").select(pl.col("season").max()).item()
-    )
-
-    # Fetch last 4 seasons of stats
+    # Which seasons of team stats to load: the current one plus the 3 before it
+    stats_max_season = nfl.get_current_season()
     stats_seasons = list(range(stats_max_season - 3, stats_max_season + 1))
 
+    # Start every download at once, then collect the results below
+    with ThreadPoolExecutor() as pool:
+        schedules_job = pool.submit(nfl.load_schedules)
+        teams_job = pool.submit(nfl.load_teams)
+        stats_jobs = [
+            pool.submit(nfl.load_team_stats, seasons=season)
+            for season in stats_seasons
+        ]
+
+    all_schedules = schedules_job.result()
+    max_season = all_schedules["season"].max()
+
     # LazyFrames
-    rosters_lf = nfl.load_rosters().lazy()
-    injuries_lf = nfl.load_injuries().lazy()
-    teams_lf = nfl.load_teams().lazy()
-    schedules_lf = nfl.load_schedules(seasons=stats_seasons).lazy()
-    team_stats_lf = nfl.load_team_stats(seasons=stats_seasons).lazy()
-    player_stats_lf = nfl.load_player_stats(seasons=stats_seasons).lazy()
+    schedules_lf = all_schedules.filter(c.season.is_in(stats_seasons)).lazy()
+    teams_lf = teams_job.result().lazy()
+    team_stats_lf = pl.concat(
+        [job.result() for job in stats_jobs], how="diagonal_relaxed"
+    ).lazy()
 
     # Old abbreviation -> current abbreviation (relocated franchises)
     ABBR_FIX = {"OAK": "LV", "SD": "LAC", "STL": "LAR", "LA": "LAR"}
@@ -160,7 +169,7 @@ def _():
         "rank",
         # every sub-ranking
         pl.selectors.ends_with("_rank"),
-    )
+    ).collect().lazy()
     return (team_weekly_lf,)
 
 
@@ -207,7 +216,7 @@ def _():
                 [
                     mo.image(src=league_logo_src, width=50, alt=""),
                     mo.md(f"**NFL Reporter - {max_season}**"),
-                    mo.md("_v0.6_"),
+                    mo.md("_v0.6.1_"),
                 ],
                 justify="start",
                 align="center",
